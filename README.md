@@ -1,90 +1,168 @@
 # DiffLens AI — Multi-Agent GitHub PR & Repository Reviewer
 
-**DiffLens AI** is a full-stack, zero-subscription AI code review platform built to demonstrate production AI engineering patterns: **multi-agent specialist orchestration**, **token-budget diff chunking**, **Zod-enforced structured outputs**, and an **anti-hallucination grounding verifier** that checks every AI finding against real files and diff line numbers.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-difflens--ai--reviewer.vercel.app-6366f1?style=for-the-badge&logo=vercel)](https://difflens-ai-reviewer.vercel.app)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-18-06b6d4?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-11%20Passing-10b981?style=for-the-badge&logo=vitest&logoColor=white)](#testing)
 
-Use it as:
-1. **An Interactive Web Studio** — Paste any public GitHub Pull Request or Repository URL (or click a 1-click Demo) to inspect findings, health scores, diffs, and exportable Markdown reports.
-2. **A Terminal CLI** — Run reviews locally from your command line or pipe reports to `.md` files.
-3. **A GitHub Action Bot** — Automatically review Pull Requests and post Markdown feedback directly on GitHub.
+**DiffLens AI** is a full-stack, zero-subscription **AI Code Review platform** for GitHub Pull Requests and Repositories. Paste any public GitHub PR or repo URL—or click a 1-click Demo—and DiffLens AI runs **four parallel specialist AI reviewers**, verifies every finding against the real fetched files and diff line numbers to eliminate hallucinations, and outputs a **0–100 Health Score**, **Merge Readiness Verdict**, copyable code fixes, and a **GitHub-ready Markdown report**.
 
----
-
-## Key AI Engineering Features
-
-- **4 Parallel Specialist Agents:**
-  - **Security Auditor:** OWASP Top 10, SQL/command injection, auth/JWT flaws, secrets leaks, RAG/prompt-injection risks.
-  - **Bug & Reliability Engineer:** Null/edge-case crashes, async race conditions, error handling, timeouts, resource leaks.
-  - **Architecture & Maintainability Reviewer:** Coupling, modularity, type safety, boundary validation.
-  - **Performance & Testing Advisor:** N+1 queries, hot-path bottlenecks, missing edge-case test coverage.
-- **Anti-Hallucination Grounding Guard (`src/core/grounding.ts`):**
-  - Verifies that every cited file actually exists in the fetched PR/repo context (automatically drops fabricated file paths).
-  - Validates and clamps near-miss line numbers against real unified diff hunks.
-  - Deduplicates overlapping findings across specialist agents and computes a weighted **Health Score (0–100)** + **Verdict** (`APPROVE`, `COMMENT`, `REQUEST_CHANGES`).
-- **Smart Diff & Repo Chunker (`src/core/chunker.ts`):**
-  - Strips lockfiles, `node_modules`, build artifacts, and binary assets.
-  - Annotates diffs with explicit `L<number>` anchors so LLMs cite exact lines.
-  - Splits large PRs/repos into token-budgeted batches.
-- **100% Free / Zero-Subscription Provider Support (`src/core/providers.ts`):**
-  - **Demo Mode:** Instant realistic reviews with zero API keys.
-  - **Google Gemini (Free Tier):** via [Google AI Studio](https://aistudio.google.com/apikey) (`gemini-2.5-flash`).
-  - **Groq Cloud (Free Tier):** via [Groq Console](https://console.groq.com/keys) (`llama-3.3-70b-versatile`).
-  - **OpenRouter (Free Models):** via [OpenRouter](https://openrouter.ai/keys) (`:free` coding models).
-  - **Ollama (100% Local & Offline):** zero API keys, runs privately on your machine (`qwen2.5-coder:7b`).
-  - **OpenAI (Optional BYOK):** supported if you already have an OpenAI key.
+- **Live Web App:** https://difflens-ai-reviewer.vercel.app
+- **Featured on Portfolio:** https://francis-zachary-portfolio.vercel.app
 
 ---
 
-## Quick Start (Local)
+## Why This Project Exists
+
+Generic "paste code into ChatGPT" prompts fail on real engineering workflows because they lack diff line context, mix security with style nitpicks, and frequently hallucinate file paths or line numbers.
+
+**DiffLens AI** solves this with production AI engineering patterns:
+- **Multi-Agent Specialization** instead of one overloaded prompt.
+- **Strict Structured Outputs** enforced at runtime with **Zod** schemas + automatic JSON extraction/repair.
+- **Anti-Hallucination Grounding Verification** that checks every AI claim against actual GitHub files and unified diff hunks.
+- **Zero-Subscription Architecture** supporting free-tier cloud LLMs, 100% offline local LLMs (Ollama), and an instant no-key Demo Mode.
+
+---
+
+## How It Works (Architecture)
+
+```mermaid
+flowchart LR
+    A["GitHub PR or Repo URL"] --> B["GitHub API Fetcher & Noise Filter"]
+    B --> C["Unified Diff Line Anchorer (L1..Ln) & Token-Budget Chunker"]
+    C --> D1["Security Auditor Agent"]
+    C --> D2["Bug & Reliability Agent"]
+    C --> D3["Architecture Agent"]
+    C --> D4["Performance & Testing Agent"]
+    D1 --> E["Anti-Hallucination Grounding Guard & Deduplicator"]
+    D2 --> E
+    D3 --> E
+    D4 --> E
+    E --> F["Health Score (0-100) · Verdict · Web UI · CLI · GitHub PR Comment"]
+```
+
+### Step-by-Step Pipeline
+1. **GitHub Fetch & Noise Filtering (`src/core/github.ts`)**
+   - Accepts full Pull Request URLs (`https://github.com/owner/repo/pull/123`), Repository URLs (`https://github.com/owner/repo`), branch URLs, or shorthands (`owner/repo#123`, `owner/repo`).
+   - Automatically strips lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`), `node_modules/`, `dist/`, minified bundles, and binary assets.
+   - Extracts valid new-file line numbers from unified diff hunks and annotates every line with explicit `L<number>` anchors.
+2. **Token-Budget Context Chunker (`src/core/chunker.ts`)**
+   - Splits large PRs or multi-file repositories into character/token-budgeted batches without breaking file boundaries.
+3. **4 Parallel Specialist Agents (`src/core/agents.ts`)**
+   - **Security Auditor:** OWASP Top 10, SQL/NoSQL/command injection, broken auth/JWT verification, secret leaks, SSRF, and RAG prompt injection.
+   - **Bug & Reliability Engineer:** Null/undefined crashes, async `forEach` & race conditions, missing timeouts/error handling, resource leaks.
+   - **Architecture & Maintainability:** Tight coupling, weak type safety, missing boundary validation, configuration hygiene.
+   - **Performance & Testing Advisor:** N+1 database queries, O(n²) hot paths, unbounded retrieval, and exact edge cases missing test coverage.
+4. **Anti-Hallucination Grounding Guard (`src/core/grounding.ts`)**
+   - **File verification:** Automatically drops any finding referencing a file that does not exist in the fetched PR/repo context.
+   - **Line clamping:** Verifies cited line numbers against real diff hunks; snaps near-miss line numbers to the nearest valid diff line with a transparent grounding note.
+   - **Cross-agent deduplication:** Merges overlapping findings across agents using file/line proximity and token Jaccard similarity, keeping the higher-severity item.
+   - **Scoring & Verdict:** Calculates a weighted **Health Score (0–100)** and merge verdict (`APPROVE`, `COMMENT`, or `REQUEST_CHANGES`).
+
+---
+
+## Free & Local AI Providers (No Subscriptions Needed)
+
+DiffLens AI is provider-agnostic and works without any paid monthly subscription:
+
+| Provider | Cost | Default Model | Setup |
+| --- | --- | --- | --- |
+| **Demo Mode** | Free (No API Key) | `difflens-multi-agent-sim-v1` | Built in — 1-click demos in Web UI & CLI |
+| **Google Gemini** | Free Tier | `gemini-2.5-flash` | Free key at [Google AI Studio](https://aistudio.google.com/apikey) |
+| **Groq Cloud** | Free Tier | `llama-3.3-70b-versatile` | Free key at [Groq Console](https://console.groq.com/keys) |
+| **OpenRouter** | Free Models (`:free`) | `meta-llama/llama-3.3-70b-instruct:free` | Free key at [OpenRouter](https://openrouter.ai/keys) |
+| **Ollama (Local)** | 100% Free & Offline | `qwen2.5-coder:7b` | Run locally via [Ollama](https://ollama.com) |
+| **OpenAI** | Optional BYOK | `gpt-4o-mini` | Optional pay-as-you-go API key |
+
+> **Privacy & Security (BYOK):** API keys entered in the Web UI are sent directly with your review request and optionally cached in your browser's `localStorage`—they are never logged or stored on the server.
+
+---
+
+## How to Use DiffLens AI
+
+### 1. Use the Live Web Studio (Fastest — Zero Install)
+1. Open **[https://difflens-ai-reviewer.vercel.app](https://difflens-ai-reviewer.vercel.app)**.
+2. **Try instantly (no key):** Click **Demo PR: JWT Auth & Billing API (#142)** or **Demo Repo: AI Support RAG Pipeline** to inspect a complete multi-agent review, including the Grounding Guard catching a simulated hallucinated file.
+3. **Review any real GitHub PR or Repo (free):**
+   - Click **Configure Free AI Provider / Agents**.
+   - Select **Google Gemini (Free Tier)** (or Groq / OpenRouter / Ollama) and paste your free API key.
+   - *(Optional)* Add a free GitHub Personal Access Token to raise GitHub's API limit from 60 to 5,000 requests/hour or review private repos.
+   - Paste any GitHub URL (e.g. `https://github.com/owner/repo/pull/123`) and click **Run AI Review**.
+4. Switch between **Findings** (filterable by severity & agent, with copyable replacement code), **Reviewed Files**, and **Markdown Report** (copy or download `.md`).
+
+### 2. Run Locally on Your Computer
 
 ```bash
-# 1. Install dependencies
+# 1. Clone the repository
+git clone https://github.com/zbelm/difflens-ai-reviewer.git
+cd difflens-ai-reviewer
+
+# 2. Install dependencies
 npm install
 
-# 2. (Optional) Copy .env.example to .env and add a free GEMINI_API_KEY or GROQ_API_KEY
-#    You can also paste keys directly in the Web UI, or use Demo Mode with zero keys.
+# 3. (Optional) Configure environment variables for CLI or server defaults
 cp .env.example .env
 
-# 3. Run the Web UI + API server in development mode
+# 4a. Development mode (hot reload: UI on http://localhost:5173, API on http://localhost:3001)
 npm run dev
-```
 
-- **Web Dashboard:** `http://localhost:5173`
-- **API Server:** `http://localhost:3001`
-
-### Production Build & Single-Server Start
-
-```bash
+# 4b. Production build & single-server start (UI + API on http://localhost:3001)
 npm run build
 npm start
-# Serves both the API and the compiled React dashboard on http://localhost:3001
 ```
 
----
-
-## CLI & GitHub Action Usage
+### 3. Use the Terminal CLI
 
 ```bash
-# Try Demo Mode in the terminal (no API key needed)
+# Instant Demo Mode (no API key needed)
 npm run review -- auth-pr --provider demo
 
-# Review a real public GitHub PR using Gemini Free Tier (requires GEMINI_API_KEY in .env)
+# Review a real public GitHub PR with Google Gemini Free Tier
 npm run review -- https://github.com/owner/repo/pull/123 --provider gemini
 
-# Review a full public repository locally using Ollama (100% offline & free)
+# Review a full repository offline with local Ollama
 npm run review -- https://github.com/owner/repo --provider ollama --model qwen2.5-coder:7b
 
-# Save Markdown report to a file
-npm run review -- https://github.com/owner/repo/pull/123 --provider gemini --out review.md
+# Filter specific agents and save report to a Markdown file
+npm run review -- https://github.com/owner/repo/pull/123 --provider gemini --agents security,bugs --out review.md
+
+# Post the review directly as a GitHub PR comment (requires GITHUB_TOKEN in .env)
+npm run review -- https://github.com/owner/repo/pull/123 --provider gemini --post-comment
 ```
 
-To enable automatic PR comments on your GitHub repository:
-1. Copy `.github/workflows/difflens-pr-review.yml` into your repo.
+### 4. Automated GitHub Action Bot
+To automatically review every Pull Request on a repository:
+1. Copy `.github/workflows/difflens-pr-review.yml` into your repository.
 2. Add your free `GEMINI_API_KEY` under **GitHub Repo → Settings → Secrets and variables → Actions**.
-3. Open a Pull Request—DiffLens AI will automatically post a structured review comment.
+3. Open or update a Pull Request—DiffLens AI will automatically review the diff and post a structured Markdown review comment.
 
 ---
 
-## Running Tests
+## REST API Reference
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Service health check |
+| `GET` | `/api/providers` | Supported AI providers, default models, and specialist agent metadata |
+| `GET` | `/api/demo-samples` | Built-in zero-key demo PR and Repo presets |
+| `POST` | `/api/review` | Runs a live or demo multi-agent review and returns JSON + Markdown report |
+
+### Example `POST /api/review` Request
+```json
+{
+  "url": "https://github.com/owner/repo/pull/123",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "apiKey": "YOUR_GEMINI_API_KEY",
+  "agents": ["security", "bugs", "architecture", "performance"]
+}
+```
+
+---
+
+## Testing
+
+The project includes unit tests (GitHub URL/diff parsing, line extraction, token chunking, anti-hallucination grounding, deduplication, scoring, JSON extraction) and Express API integration tests:
 
 ```bash
 npm run typecheck
@@ -93,36 +171,49 @@ npm test
 
 ---
 
-## Free Hosting / Portfolio Deployment
+## Deployment
 
-- **Render (Free Web Service):** Connect your GitHub repo, set Build Command to `npm install && npm run build`, Start Command to `npm start`. Visitors can test **Demo Mode** immediately or use **Bring Your Own Key (BYOK)** so you never incur API bills.
-- **Resume / LinkedIn Talking Points:**
-  - Engineered a multi-agent AI code reviewer (TypeScript, React, Express, Zod) supporting GitHub PR diffs, full repository audits, CLI workflows, and GitHub Actions.
-  - Built an anti-hallucination grounding pipeline that verifies LLM-cited file paths and line numbers against unified diff hunks and deduplicates cross-agent findings.
-  - Designed a provider-agnostic LLM adapter supporting free-tier cloud APIs (Gemini, Groq, OpenRouter) and local offline inference (Ollama) with zero subscription lock-in.
+### Vercel (Pre-configured)
+This repository ships with `vercel.json` and a serverless Express entrypoint at `api/index.ts`:
+- **Static Frontend:** Built via `npm run build:client` into `dist/client`.
+- **Serverless Backend:** All `/api/*` routes are automatically routed to `api/index.ts`.
+- Import `zbelm/difflens-ai-reviewer` on [Vercel](https://vercel.com/new) and deploy with zero extra configuration.
+
+### Render / Railway / Node Host
+- **Build Command:** `npm install && npm run build`
+- **Start Command:** `npm start`
 
 ---
 
 ## Project Structure
 
 ```text
-ai-github-reviewer/
+difflens-ai-reviewer/
+├── api/
+│   └── index.ts            # Vercel serverless Express entrypoint
 ├── src/
 │   ├── core/
-│   │   ├── types.ts        # Zod schemas & domain types
-│   │   ├── github.ts       # GitHub PR & Repo API fetcher + unified diff line parser
+│   │   ├── types.ts        # Zod schemas & TypeScript domain contracts
+│   │   ├── github.ts       # GitHub PR & Repo API fetcher + unified diff parser
 │   │   ├── chunker.ts      # Token-budgeted context chunker
 │   │   ├── providers.ts    # Multi-provider LLM adapter (Gemini, Groq, OpenRouter, Ollama, OpenAI)
 │   │   ├── grounding.ts    # Anti-hallucination verifier, deduplicator, Health Score & Verdict
 │   │   ├── agents.ts       # 4 specialist review agents & parallel orchestrator
-│   │   ├── demo.ts         # Curated PR & Repo demo scenarios
+│   │   ├── demo.ts         # Curated PR & AI-RAG Repo demo scenarios
 │   │   └── reporter.ts     # GitHub-flavored Markdown report generator
 │   ├── server/
-│   │   ├── app.ts          # Express API + static frontend serving
-│   │   └── index.ts        # Server entrypoint
+│   │   ├── app.ts          # Express API & production static serving
+│   │   └── index.ts        # Local Node server entrypoint
 │   └── cli/
-│       └── index.ts        # CLI & GitHub Action runner
-├── client/                 # React + Vite + Tailwind CSS dark-mode developer studio
+│       └── index.ts        # Terminal CLI & GitHub Action PR commenter
+├── client/                 # React + Vite + Tailwind CSS dark-mode Web Studio
 ├── tests/                  # Vitest unit & API integration tests
-└── .github/workflows/      # Ready-to-use GitHub Action workflow
+├── .github/workflows/      # Ready-to-use GitHub Action workflow
+└── vercel.json             # Vercel static + serverless routing config
 ```
+
+---
+
+## License
+
+MIT
